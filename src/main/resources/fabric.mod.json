@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "cladblocks",
+	"version": "${version}",
+	"name": "Clad Blocks",
+	"description": "Framed blocks for Minecraft Beta 1.7.3: a bare stick frame you right-click with any block to clad in that block's texture. Stairs, slabs, vertical slabs, walls, fences, trapdoors, panes and doors, with modern shape behaviour and real multi-box collision.",
+	"authors": [
+		"Slainlight"
+	],
+	"contact": {
+		"homepage": "https://matthewperiut.github.io/retroapi/",
+		"sources": "https://github.com/matthewperiut/cladblocks"
+	},
+	"license": "MIT",
+	"icon": "assets/cladblocks/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"retroapi": [
+			"com.periut.cladblocks.CladBlocks"
+		],
+		"retroapi-client": [
+			"com.periut.cladblocks.client.CladBlocksClient"
+		]
+	},
+	"mixins": [
+		"cladblocks.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.17.3",
+		"minecraft": "1.0.0-beta.7.3",
+		"retroapi": ">=0.3.7",
+		"osl-entrypoints": ">=0.4.0"
+	}
+}

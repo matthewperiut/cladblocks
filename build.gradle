@@ -1,0 +1,127 @@
+plugins {
+	id 'java'
+	id 'net.fabricmc.fabric-loom-remap' version '1.17.13'
+	id 'ploceus' version '1.17.4'
+	// Also builds a babric variant of your mod (build/libs/<name>-babric.jar) so you can
+	// share it to babric users too. Run `./gradlew build`; the babric jar appears alongside.
+	id 'com.periut.retroconvert' version "${retroconvert_version}"
+}
+
+base {
+	archivesName = project.archives_base_name
+}
+version = "${project.version}+mc${project.minecraft_version}"
+group = project.maven_group
+
+ploceus {
+	setIntermediaryGeneration(2)
+}
+
+repositories {
+	// Add repositories to retrieve artifacts from in here.
+	// You should only use this when depending on other mods because
+	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
+	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
+	// for more information about repositories.
+	mavenLocal()
+	maven { url = 'https://matthewperiut.github.io/repository' } // gen2 mod deps
+	maven { url = 'https://maven.glass-launcher.net/releases/' } // biny
+	// Loom >= 1.17 claims the whole org.lwjgl group for Mojang's libraries repo, which mirrors
+	// LWJGL 3.4.0 only for the platforms Minecraft ships - retrodragon also needs
+	// natives-linux-arm64, which lives on Central. Claim the group for Central too.
+	exclusiveContent {
+		forRepository { mavenCentral() }
+		filter { includeGroup('org.lwjgl') }
+	}
+}
+
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	// ORDER MATTERS, and only since ploceus 1.17. These six have to come BEFORE the mappings
+	// dependency: ploceus resolves them when ploceus.mappings(...) is evaluated, so declared after
+	// it they are still empty and the game jar is remapped with NO inner classes -- silently.
+	// Everything that should be nested is flattened into net/minecraft/unmapped/, which splits
+	// packages that must stay whole, and beta's bundled argo library then throws
+	// IllegalAccessError in Minecraft.init on any launch where a stats file exists.
+	clientExceptions ploceus.raven(project.client_raven_build, 'client')
+	serverExceptions ploceus.raven(project.server_raven_build, 'server')
+	clientSignatures ploceus.sparrow(project.client_sparrow_build, 'client')
+	serverSignatures ploceus.sparrow(project.server_sparrow_build, 'server')
+	clientNests "net.glasslauncher:biny-nests:b1.7.3-client+build.${project.biny_nests_build}"
+	serverNests "net.glasslauncher:biny-nests:b1.7.3-server+build.${project.biny_nests_build}"
+
+	mappings ploceus.mappings("net.glasslauncher:biny-ornithe:b1.7.3+build.${project.biny_mappings}:mergedv2")
+
+	ploceus.dependOsl(project.osl_version)
+
+	// OSL's block and item REGISTRY modules lock a registry of their own in Block.<clinit>, which is
+	// what station-blocks-v0 and station-items-v0 also do -- with both present the game dies before
+	// it draws a frame on "Slot 0 is already occupied by Block{null}". Drop them unless you use them.
+	configurations.modImplementation {
+		exclude group: 'net.ornithemc.osl-gen2', module: 'blocks'
+		exclude group: 'net.ornithemc.osl-gen2', module: 'items'
+	}
+
+	// starac is excluded because retrodragon (below) is the LWJGL 3 layer this dev run uses, and the
+	// two replace each other rather than stacking: with both present every one of starac's window
+	// mixins loses its redirect to retrodragon's and the client dies applying them. RetroAPI asks for
+	// starac in its pom, so the exclusion has to be here, where the dependency is resolved; excluding
+	// it from the runtime configurations is too late, Loom has already remapped it in by then.
+	// Drop this if you remove the retrodragon dependency below.
+	modImplementation("com.periut:retroapi:${project.retroapi_version}") {
+		exclude group: 'com.periut', module: 'starac'
+	}
+	modImplementation("com.periut:retrocommands:${project.retrocommands_version}") {
+		exclude group: 'net.modificationstation'
+		exclude group: 'net.glasslauncher.mods'
+		exclude group: 'com.github.GeyserMC'
+	}
+	// retrodragon brings LWJGL 3, which would clash with vanilla
+	// Minecraft's LWJGL 2 API, so keep it off the compile classpath.
+	modRuntimeOnly "com.periut:retrodragon:${project.retrodragon_version}"
+}
+
+// Exclude the Legacy Fabric LWJGL 2 wrapper at RUNTIME only (retrodragon provides LWJGL 3).
+// It must stay on the compile/minecraft classpath so Condor (Ploceus LVT generator)
+// can resolve org.lwjgl.* classes referenced by b1.7.3 — a blanket exclude here
+// strips LWJGL 2 from minecraftCompileLibraries and crashes LVT generation.
+configurations.matching { it.name.toLowerCase().contains('runtime') }.configureEach {
+	exclude group: 'org.lwjgl.lwjgl'
+}
+
+processResources {
+	inputs.property 'version', version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = 'UTF-8'
+	it.options.release = 21
+}
+
+java {
+	// Still required by IDEs such as Eclipse and Visual Studio Code
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+
+	// Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task if it is present.
+	// If you remove this line, sources will not be generated.
+	withSourcesJar()
+
+	// If this mod is going to be a library, then it should also generate Javadocs in order to aid with development.
+	// Uncomment this line to generate them.
+	// withJavadocJar()
+}
+
+// If you plan to use a different file for the license, don't forget to change the file name here!
+jar {
+	from('LICENSE') {
+		rename { "${it}_${base.archivesName.get()}" }
+	}
+}
