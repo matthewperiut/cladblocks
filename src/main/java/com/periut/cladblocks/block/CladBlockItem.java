@@ -1,5 +1,6 @@
 package com.periut.cladblocks.block;
 
+import com.periut.retroapi.sound.api.RetroWorldSounds;
 import com.periut.cladblocks.CladBlocks;
 import com.periut.cladblocks.camo.Camo;
 import com.periut.cladblocks.util.Hits;
@@ -127,7 +128,7 @@ public class CladBlockItem extends BlockItem {
 		if (world.isRemote) {
 			return true;
 		}
-		// Server only: RetroAPI relays a server's world sounds to its clients, so this is heard once.
+		// Server only: playPlaceSound sends it to every client in range (RetroWorldSounds.playToAll).
 		playPlaceSound(world, x, y, z, block, camo);
 		// Cleared first: replacing a clad block otherwise drops what it wore (CladInteraction).
 		Camo.set(world, x, y, z, 0);
@@ -189,7 +190,7 @@ public class CladBlockItem extends BlockItem {
 		if (sound == null || sound.soundGroup == null) {
 			sound = block;
 		}
-		world.playSound(x + 0.5, y + 0.5, z + 0.5, sound.soundGroup.getSound(),
+		RetroWorldSounds.playToAll(world, x + 0.5, y + 0.5, z + 0.5, sound.soundGroup.getSound(),
 			(sound.soundGroup.volume + 1.0F) / 2.0F, sound.soundGroup.pitch * 0.8F);
 	}
 }

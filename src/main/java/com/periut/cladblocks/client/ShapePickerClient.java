@@ -8,6 +8,7 @@ import com.periut.retroapi.client.render.RetroItemRenderer;
 import com.periut.retroapi.client.render.RetroItemRenderers;
 import com.periut.retroapi.component.RetroComponents;
 import com.periut.retroapi.event.client.ClientTick;
+import com.periut.retroapi.registry.event.IdRemapCallback;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -71,6 +72,14 @@ public final class ShapePickerClient extends DrawContext {
 				RetroItemRenderers.register(item, door ? new CladDoorIcon(filledClad) : filledClad);
 			}
 		}
+		// The cached filled stacks hold numeric item ids, which opening another world or joining a server can
+		// move: a stale entry then draws as whatever now has that id (another shape, or a plain cube).
+		// (A server's table is applied on the network thread, hence the lock.)
+		IdRemapCallback.EVENT.register(remap -> {
+			synchronized (FILLED) {
+				FILLED.clear();
+			}
+		});
 		// Block items get theirs once every mod has registered its items (and its own renderers, which win).
 		ClientTick.EVENT.register(mc -> {
 			if (!materialRenderers) {
@@ -123,10 +132,12 @@ public final class ShapePickerClient extends DrawContext {
 			return null;
 		}
 		String cacheKey = RetroComponents.get(stack, ShapePicker.SHAPE) + "|" + stack.itemId + ":" + stack.getDamage();
-		if (!FILLED.containsKey(cacheKey)) {
-			FILLED.put(cacheKey, ShapePicker.filledFor(stack));
+		synchronized (FILLED) {
+			if (!FILLED.containsKey(cacheKey)) {
+				FILLED.put(cacheKey, ShapePicker.filledFor(stack));
+			}
+			return FILLED.get(cacheKey);
 		}
-		return FILLED.get(cacheKey);
 	}
 
 	// --- the picker ---------------------------------------------------------------------------
