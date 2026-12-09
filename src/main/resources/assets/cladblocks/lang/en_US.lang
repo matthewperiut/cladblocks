@@ -6,3 +6,7 @@ tile.@.clad_fence.name=Clad Fence
 tile.@.clad_pane.name=Clad Pane
 tile.@.clad_trapdoor.name=Clad Trapdoor
 tile.@.clad_door.name=Clad Door
+
+key.categories.cladblocks=Clad Blocks
+key.cladblocks.shape_left=Shape Left
+key.cladblocks.shape_right=Shape Right

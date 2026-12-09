@@ -4,6 +4,8 @@ import com.periut.cladblocks.CladBlocks;
 import com.periut.cladblocks.api.CladShapeProvider;
 import com.periut.cladblocks.block.CladBlockItem;
 import com.periut.cladblocks.picker.ShapePicker;
+import com.periut.retroapi.client.input.RetroKeyBindings;
+import com.periut.retroapi.client.input.RetroKeyClaims;
 import com.periut.retroapi.client.render.RetroItemRenderer;
 import com.periut.retroapi.client.render.RetroItemRenderers;
 import com.periut.retroapi.component.RetroComponents;
@@ -18,6 +20,7 @@ import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.item.ItemRenderer;
 import net.minecraft.client.render.platform.Lighting;
 import net.minecraft.client.resource.language.TranslationStorage;
@@ -25,6 +28,7 @@ import net.minecraft.client.util.ScreenScaler;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.ornithemc.osl.keybinds.api.KeybindRegistry;
 import net.ornithemc.osl.networking.api.client.ClientPlayNetworking;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -44,10 +48,19 @@ public final class ShapePickerClient extends DrawContext {
 	private static boolean materialRenderers;
 	private static boolean leftDown;
 	private static boolean rightDown;
+	/** Shape left / right besides the arrow keys: Shift+Z and Shift+X by default, rebindable. */
+	private static KeyBinding leftKey;
+	private static KeyBinding rightKey;
+	/** Whether the picker's own Z / X press is held, so other mods (Rei's Minimap) leave the key alone. */
+	private static boolean leftKeyHeld;
+	private static boolean rightKeyHeld;
 
 	private ShapePickerClient() {}
 
 	public static void init() {
+		leftKey = RetroKeyBindings.requireShift(KeybindRegistry.register("key.cladblocks.shape_left", Keyboard.KEY_Z, "key.categories.cladblocks"));
+		rightKey = RetroKeyBindings.requireShift(KeybindRegistry.register("key.cladblocks.shape_right", Keyboard.KEY_X, "key.categories.cladblocks"));
+		RetroKeyClaims.register(key -> key > 0 && (leftKeyHeld && key == leftKey.code || rightKeyHeld && key == rightKey.code));
 		// A filled clad stack draws its shape in the cladding.
 		RetroItemRenderer filledClad = new RetroItemRenderer() {
 			@Override
@@ -216,8 +229,12 @@ public final class ShapePickerClient extends DrawContext {
 	/** Called at the end of the HUD render: reads the arrow keys and draws the strip. */
 	public static void render() {
 		State state = state();
-		boolean left = state != null && Keyboard.isKeyDown(Keyboard.KEY_LEFT);
-		boolean right = state != null && Keyboard.isKeyDown(Keyboard.KEY_RIGHT);
+		// A Z / X press that began with the picker up stays the picker's until released, even if Shift is
+		// let go first: the minimap must not see it as a fresh press then.
+		leftKeyHeld = down(leftKey) && (state != null || leftKeyHeld);
+		rightKeyHeld = down(rightKey) && (state != null || rightKeyHeld);
+		boolean left = state != null && (Keyboard.isKeyDown(Keyboard.KEY_LEFT) || leftKeyHeld);
+		boolean right = state != null && (Keyboard.isKeyDown(Keyboard.KEY_RIGHT) || rightKeyHeld);
 		if (left && !leftDown) {
 			move(state, -1);
 		}
@@ -232,6 +249,15 @@ public final class ShapePickerClient extends DrawContext {
 		if (state != null) {
 			HUD.draw(state);
 		}
+	}
+
+	private static boolean down(KeyBinding key) {
+		return key != null && key.code > 0 && key.code < Keyboard.KEYBOARD_SIZE && Keyboard.isKeyDown(key.code);
+	}
+
+	private static String keyName(KeyBinding key) {
+		String name = key == null || key.code <= 0 ? null : Keyboard.getKeyName(key.code);
+		return name == null ? "?" : name;
 	}
 
 	private static final int BOX = 22;
@@ -293,6 +319,8 @@ public final class ShapePickerClient extends DrawContext {
 		}
 		drawCenteredTextWithShadow(font, label, width / 2, top + BOX + 3, 0xFFFFFF);
 		drawCenteredTextWithShadow(font, "[<-] [->] keys (or) scroll", width / 2, top + BOX + 13, 0xA0A0A0);
+		drawCenteredTextWithShadow(font, "(or) [" + keyName(leftKey) + "] <-  -> [" + keyName(rightKey) + "]", width / 2,
+			top + BOX + 23, 0xA0A0A0);
 		GL11.glEnable(GL11.GL_DEPTH_TEST);
 	}
 
