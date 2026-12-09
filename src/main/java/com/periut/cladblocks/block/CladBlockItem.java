@@ -157,9 +157,12 @@ public class CladBlockItem extends BlockItem {
 		return new int[]{x, y, z};
 	}
 
-	/** Clads a just-placed block with a filled stack's cladding. The server's to do; it syncs the result. */
+	/**
+	 * Clads a just-placed block with a filled stack's cladding. The server's value is the real one and is
+	 * synced; a multiplayer client sets it too, as a prediction, so the shape never shows bare first.
+	 */
 	private static void clad(World world, CladBlock block, int x, int y, int z, int camo) {
-		if (camo == 0 || world.isRemote || world.getBlockId(x, y, z) != block.id) {
+		if (camo == 0 || world.getBlockId(x, y, z) != block.id) {
 			return;
 		}
 		int[] anchor = block.camoAnchor(world, x, y, z);
