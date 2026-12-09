@@ -28,6 +28,7 @@ import net.minecraft.client.util.ScreenScaler;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.ornithemc.osl.keybinds.api.KeybindEvents;
 import net.ornithemc.osl.keybinds.api.KeybindRegistry;
 import net.ornithemc.osl.networking.api.client.ClientPlayNetworking;
 import org.lwjgl.input.Keyboard;
@@ -58,9 +59,12 @@ public final class ShapePickerClient extends DrawContext {
 	private ShapePickerClient() {}
 
 	public static void init() {
-		leftKey = RetroKeyBindings.requireShift(KeybindRegistry.register("key.cladblocks.shape_left", Keyboard.KEY_Z, "key.categories.cladblocks"));
-		rightKey = RetroKeyBindings.requireShift(KeybindRegistry.register("key.cladblocks.shape_right", Keyboard.KEY_X, "key.categories.cladblocks"));
-		RetroKeyClaims.register(key -> key > 0 && (leftKeyHeld && key == leftKey.code || rightKeyHeld && key == rightKey.code));
+		// OSL takes keybinds only in its event, which fires as the options load (before options.txt is read).
+		KeybindEvents.REGISTER_KEYBINDS.register(() -> {
+			leftKey = RetroKeyBindings.requireShift(KeybindRegistry.register("key.cladblocks.shape_left", Keyboard.KEY_Z, "key.categories.cladblocks"));
+			rightKey = RetroKeyBindings.requireShift(KeybindRegistry.register("key.cladblocks.shape_right", Keyboard.KEY_X, "key.categories.cladblocks"));
+		});
+		RetroKeyClaims.register(key -> key > 0 && (leftKeyHeld && key == leftKey.code || rightKeyHeld && key == rightKey.code)); // held implies bound
 		// A filled clad stack draws its shape in the cladding.
 		RetroItemRenderer filledClad = new RetroItemRenderer() {
 			@Override
