@@ -24,9 +24,10 @@ public final class Hits {
 	/** The click point on the given face of a block, as a placement hit. */
 	public static CladBlock.Hit on(PlayerEntity player, int x, int y, int z, int side) {
 		// Not getPosition(1.0F): that is client-only, and calling it dies with NoSuchMethodError on a
-		// dedicated server. It is only the entity position anyway, which in this version already sits at
-		// eye level — the bounding box is the thing offset downwards, by heightOffset.
-		Vec3d eye = Vec3d.create(player.x, player.y, player.z);
+		// dedicated server. Nor player.y: a client player's y sits at eye level (standingEyeHeight 1.62),
+		// but a dedicated server's ServerPlayerEntity zeroes standingEyeHeight, so its y is the feet. The
+		// bounding box bottom is the feet on both sides, and the eye is 1.62 above it.
+		Vec3d eye = Vec3d.create(player.x, player.boundingBox.minY + 1.62, player.z);
 		Vec3d look = player.getLookVector(1.0F);
 
 		// The plane of the clicked face, and the axis the ray has to cross to reach it.

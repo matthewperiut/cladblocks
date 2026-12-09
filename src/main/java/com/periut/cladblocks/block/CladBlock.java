@@ -234,6 +234,24 @@ public abstract class CladBlock extends Block
 		return false;
 	}
 
+	/** Whether {@link #absorbPlacement} would take this click, changing nothing. */
+	public boolean wouldAbsorb(World world, int x, int y, int z, Hit hit) {
+		return false;
+	}
+
+	/**
+	 * Whether a placement aimed INTO this position (the block beyond the clicked face, as modern
+	 * Minecraft places a slab into a space already holding the other half) would fill this block out.
+	 * The hit is on the clicked block, which shares this position's row/column along the placement axis.
+	 */
+	public boolean wouldFill(World world, int x, int y, int z, Hit hit) {
+		return false;
+	}
+
+	/** Fills this block out after {@link #wouldFill} said yes: the second half joins the first. */
+	public void fill(World world, int x, int y, int z) {
+	}
+
 	/**
 	 * Puts this block in the world with the state the click asks for. Overridden by the door, which is
 	 * two blocks and either places both or neither.

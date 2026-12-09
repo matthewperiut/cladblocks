@@ -13,6 +13,7 @@ import com.periut.cladblocks.block.CladVerticalSlabBlock;
 import com.periut.cladblocks.block.CladWallBlock;
 import com.periut.cladblocks.camo.Camo;
 import com.periut.cladblocks.camo.CladInteraction;
+import com.periut.cladblocks.picker.ShapePicker;
 import com.periut.retroapi.entrypoint.RetroModInitializer;
 import com.periut.retroapi.register.block.RetroBlockAccess;
 import com.periut.retroapi.register.block.RetroTexture;
@@ -74,6 +75,9 @@ public class CladBlocks implements RetroModInitializer {
 
 	private static RetroTexture frameTexture;
 
+	/** "Clad Stairs" and so on, by block: names the server can use too (it has no language file). */
+	private static final java.util.Map<Block, String> NAMES = new java.util.IdentityHashMap<>();
+
 	public static NamespacedIdentifier id(String path) {
 		return NamespacedIdentifiers.from(MOD_ID, path);
 	}
@@ -116,6 +120,7 @@ public class CladBlocks implements RetroModInitializer {
 		flatItemSprite(DOOR, "clad_door");
 
 		CladInteraction.register();
+		ShapePicker.init();
 		RecipeRegistrationCallback.EVENT.register(CladBlocks::registerRecipes);
 
 		LOGGER.info("Clad Blocks ready: 8 shapes, any block");
@@ -143,12 +148,24 @@ public class CladBlocks implements RetroModInitializer {
 			.alwaysDrops()
 			.register(id(name), CladBlockItem::new);
 
+		StringBuilder title = new StringBuilder();
+		for (String word : name.split("_")) {
+			title.append(title.length() == 0 ? "" : " ").append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+		}
+		NAMES.put(registered, title.toString());
+
 		// Deliberately not the builder's .texture(...): that allocates a fresh atlas slot per call, and
 		// all eight of these blocks want the same sprite. One slot, eight blocks pointed at it, and
 		// tracked so it still resolves if StationAPI restitches the atlas somewhere else.
 		registered.textureId = frameTexture.id;
 		RetroTextures.trackBlock(registered, frameTexture);
 		return registered;
+	}
+
+	/** A clad block's English name ("Clad Stairs"), or "clad block" for anything else. */
+	public static String displayName(Block block) {
+		String name = block == null ? null : NAMES.get(block);
+		return name == null ? "clad block" : name;
 	}
 
 	/**

@@ -69,15 +69,41 @@ public class CladVerticalSlabBlock extends CladBlock {
 
 	/** A second vertical slab facing the other way fills the first out, as two horizontal ones do. */
 	@Override
-	public boolean absorbPlacement(World world, int x, int y, int z, Hit hit) {
+	public boolean wouldAbsorb(World world, int x, int y, int z, Hit hit) {
 		RetroBlockState state = RetroStates.get(world, x, y, z);
 		if (state == null || state.getBlock() != this || state.get(CladProperties.DOUBLED)) {
 			return false;
 		}
-		RetroFacing placing = placementFacing(hit.side, hit.x, hit.z);
-		if (state.get(CladProperties.FACING) != placing.opposite()) {
+		RetroFacing facing = state.get(CladProperties.FACING);
+		// The slab's own inner face (the side looking into the empty half) is where the missing half goes.
+		if (hit.side >= 2 && placementFacing(hit.side, hit.x, hit.z) == facing) {
+			return true;
+		}
+		return facing == placementFacing(hit.side, hit.x, hit.z).opposite();
+	}
+
+	/** A vertical slab placed into this space takes the half this one leaves free. */
+	@Override
+	public boolean wouldFill(World world, int x, int y, int z, Hit hit) {
+		RetroBlockState state = RetroStates.get(world, x, y, z);
+		if (state == null || state.getBlock() != this || state.get(CladProperties.DOUBLED)) {
 			return false;
 		}
+		return placementFacing(hit.side, hit.x, hit.z) == state.get(CladProperties.FACING).opposite();
+	}
+
+	@Override
+	public void fill(World world, int x, int y, int z) {
+		RetroBlockState state = RetroStates.get(world, x, y, z);
+		RetroStates.set(world, x, y, z, state.with(CladProperties.DOUBLED, Boolean.TRUE));
+	}
+
+	@Override
+	public boolean absorbPlacement(World world, int x, int y, int z, Hit hit) {
+		if (!wouldAbsorb(world, x, y, z, hit)) {
+			return false;
+		}
+		RetroBlockState state = RetroStates.get(world, x, y, z);
 		RetroStates.set(world, x, y, z, state.with(CladProperties.DOUBLED, Boolean.TRUE));
 		return true;
 	}

@@ -43,14 +43,21 @@ public class CladRenderer implements CustomBlockRenderer {
 			worn = Camo.get(ctx.getWorld(), anchor[0], anchor[1], anchor[2]);
 		}
 
+		// The cladding goes along with the sprite so the face is tinted as that block would be: grass and
+		// leaves take their biome colour, and grass gets its green edge down the sides. Null when bare.
+		Block material = Camo.blockOf(worn);
+		int materialMeta = Camo.metaOf(worn);
+
 		boolean drew = false;
 		for (VoxelBox box : boxes) {
+			// The bounds say where the face is, and so how it is lit: against the edge of the block it
+			// takes the neighbour's light, inset it takes the block's own, as a vanilla slab or stair does.
 			setBounds(block, box);
 			for (int face = 0; face < 6; face++) {
 				if (!visible(ctx, boxes, box, face)) {
 					continue;
 				}
-				ctx.renderLitFace(face, Camo.sprite(worn, face));
+				ctx.renderLitFace(face, Camo.sprite(worn, face), material, materialMeta);
 				drew = true;
 			}
 		}

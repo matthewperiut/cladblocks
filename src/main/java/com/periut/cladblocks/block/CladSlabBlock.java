@@ -54,15 +54,44 @@ public class CladSlabBlock extends CladBlock {
 	 * whole one dressed as stone.
 	 */
 	@Override
-	public boolean absorbPlacement(World world, int x, int y, int z, Hit hit) {
+	public boolean wouldAbsorb(World world, int x, int y, int z, Hit hit) {
 		RetroBlockState state = RetroStates.get(world, x, y, z);
 		if (state == null || state.getBlock() != this) {
 			return false;
 		}
 		SlabType here = state.get(CladProperties.SLAB_TYPE);
-		if (here == SlabType.DOUBLE || here == placementType(hit.side, hit.y)) {
+		// The slab's own inner face (the top of a floor slab, the underside of a ceiling one) is where the
+		// missing half goes, whatever placementType would make of a click there.
+		if (here == SlabType.BOTTOM && hit.side == 1 || here == SlabType.TOP && hit.side == 0) {
+			return true;
+		}
+		return here != SlabType.DOUBLE && here != placementType(hit.side, hit.y);
+	}
+
+	/** A slab placed into this space takes the half this one leaves free. */
+	@Override
+	public boolean wouldFill(World world, int x, int y, int z, Hit hit) {
+		RetroBlockState state = RetroStates.get(world, x, y, z);
+		if (state == null || state.getBlock() != this) {
 			return false;
 		}
+		SlabType here = state.get(CladProperties.SLAB_TYPE);
+		SlabType placed = placementType(hit.side, hit.y);
+		return here == SlabType.BOTTOM && placed == SlabType.TOP || here == SlabType.TOP && placed == SlabType.BOTTOM;
+	}
+
+	@Override
+	public void fill(World world, int x, int y, int z) {
+		RetroBlockState state = RetroStates.get(world, x, y, z);
+		RetroStates.set(world, x, y, z, state.with(CladProperties.SLAB_TYPE, SlabType.DOUBLE));
+	}
+
+	@Override
+	public boolean absorbPlacement(World world, int x, int y, int z, Hit hit) {
+		if (!wouldAbsorb(world, x, y, z, hit)) {
+			return false;
+		}
+		RetroBlockState state = RetroStates.get(world, x, y, z);
 		RetroStates.set(world, x, y, z, state.with(CladProperties.SLAB_TYPE, SlabType.DOUBLE));
 		return true;
 	}

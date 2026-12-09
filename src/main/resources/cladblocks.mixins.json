@@ -4,9 +4,12 @@
 	"package": "com.periut.cladblocks.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
+		"ItemStackShapeMixin"
 	],
 	"client": [
-		"CladItemRenderMixin"
+		"CladItemRenderMixin",
+		"ShapePickerHudMixin",
+		"ShapePickerScrollMixin"
 	],
 	"server": [
 	],

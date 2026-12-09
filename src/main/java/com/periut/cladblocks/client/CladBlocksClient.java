@@ -14,5 +14,6 @@ public class CladBlocksClient implements RetroClientModInitializer {
 		// The flat-item type draws its BLOCK form exactly like the others; the only thing it does
 		// differently is in the inventory, where RetroAPI hands it to the sprite path instead.
 		RenderType.attach(CladBlocks.CLAD_FLAT_RENDER_TYPE, renderer);
+		ShapePickerClient.init();
 	}
 }

@@ -2,7 +2,9 @@ package com.periut.cladblocks.mixin;
 
 import com.periut.cladblocks.CladBlocks;
 import com.periut.cladblocks.block.CladBlock;
+import com.periut.cladblocks.camo.Camo;
 import com.periut.cladblocks.client.CladRenderer;
+import com.periut.cladblocks.client.ShapePickerClient;
 import com.periut.retroapi.voxelshapes.VoxelBox;
 import net.minecraft.block.Block;
 import net.minecraft.client.render.Tessellator;
@@ -43,7 +45,8 @@ public class CladItemRenderMixin {
 		}
 		BlockRenderManager self = (BlockRenderManager) (Object) this;
 		Tessellator tessellator = Tessellator.INSTANCE;
-		int sprite = CladBlocks.frameSprite();
+		// Bare, unless a filled stack (the shape picker's) is being drawn.
+		int camo = ShapePickerClient.itemCamo;
 
 		VoxelBox[] boxes = clad.itemRenderBoxes();
 		GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
@@ -55,7 +58,7 @@ public class CladItemRenderMixin {
 				}
 				tessellator.startQuads();
 				tessellator.normal(NORMALS[face][0], NORMALS[face][1], NORMALS[face][2]);
-				cladblocks$face(self, block, face, sprite);
+				cladblocks$face(self, block, face, camo == 0 ? CladBlocks.frameSprite() : Camo.sprite(camo, face));
 				tessellator.draw();
 			}
 		}

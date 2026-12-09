@@ -34,9 +34,12 @@ public class CladStairsBlock extends CladBlock {
 
 	private static final RetroFacing[] FACINGS = RetroFacing.values();
 
+	private final VoxelBox[][] renderShapes;
+
 	public CladStairsBlock(int id) {
 		super(id, Material.WOOD);
 		shapes(buildShapes());
+		this.renderShapes = buildShapes(CladStairsBlock::renderBuild);
 	}
 
 	// --- shape table --------------------------------------------------------------------------
@@ -46,11 +49,16 @@ public class CladStairsBlock extends CladBlock {
 	private static final int SHAPES_PER_FACING = SHAPES_PER_HALF * 2;
 
 	private static VoxelBox[][] buildShapes() {
+		return buildShapes(CladStairsBlock::build);
+	}
+
+	private static VoxelBox[][] buildShapes(
+			java.util.function.BiFunction<RetroFacing, StairShape, VoxelBox[]> bottomShape) {
 		VoxelBox[][] table = new VoxelBox[FACINGS.length * SHAPES_PER_FACING][];
 		for (RetroFacing facing : FACINGS) {
 			for (Half half : Half.values()) {
 				for (StairShape shape : StairShape.values()) {
-					VoxelBox[] boxes = build(facing, shape);
+					VoxelBox[] boxes = bottomShape.apply(facing, shape);
 					if (half == Half.TOP) {
 						boxes = Boxes.flipY(boxes);
 					}
@@ -84,6 +92,64 @@ public class CladStairsBlock extends CladBlock {
 			default:
 				return new VoxelBox[]{slab, Boxes.half(facing, 8, 16)};
 		}
+	}
+
+	/**
+	 * The same stair, cut so that no face is half-hidden.
+	 *
+	 * <p>The renderer drops a face when another box of the shape is pressed flat against the whole of it,
+	 * which is all-or-nothing: a face that is covered over part of its area is drawn in full and the
+	 * covered part ends up buried inside the block. With one 16x16 lower slab that is exactly what happens
+	 * under the raised step, and a stair clad in glass shows the sheet running through it.
+	 *
+	 * <p>So the lower half is cut along the edges of whatever stands on it, and where that cut leaves an L
+	 * (both corner shapes) it goes all the way to quarters, because two boxes covering one face between
+	 * them still count as neither covering it. A straight stair, which is nearly all of them, only needs
+	 * the one cut. Selection and collision keep the whole slab: nothing there cares how it is divided, and
+	 * the outline would grow a seam across it.
+	 */
+	private static VoxelBox[] renderBuild(RetroFacing facing, StairShape shape) {
+		RetroFacing back = facing.opposite();
+		RetroFacing left = facing.rotateLeft();
+		RetroFacing right = facing.rotateRight();
+		switch (shape) {
+			case OUTER_LEFT:
+				return new VoxelBox[]{quarters(facing, left), quarters(facing, right),
+					quarters(back, left), quarters(back, right),
+					Boxes.quarter(facing, left, 8, 16)};
+			case OUTER_RIGHT:
+				return new VoxelBox[]{quarters(facing, left), quarters(facing, right),
+					quarters(back, left), quarters(back, right),
+					Boxes.quarter(facing, right, 8, 16)};
+			case INNER_LEFT:
+				return new VoxelBox[]{quarters(facing, left), quarters(facing, right),
+					quarters(back, left), quarters(back, right),
+					Boxes.quarter(facing, left, 8, 16), Boxes.quarter(facing, right, 8, 16),
+					Boxes.quarter(back, left, 8, 16)};
+			case INNER_RIGHT:
+				return new VoxelBox[]{quarters(facing, left), quarters(facing, right),
+					quarters(back, left), quarters(back, right),
+					Boxes.quarter(facing, left, 8, 16), Boxes.quarter(facing, right, 8, 16),
+					Boxes.quarter(back, right, 8, 16)};
+			default:
+				return new VoxelBox[]{Boxes.half(facing, 0, 8), Boxes.half(back, 0, 8),
+					Boxes.half(facing, 8, 16)};
+		}
+	}
+
+	/** One quarter of the lower half. */
+	private static VoxelBox quarters(RetroFacing a, RetroFacing b) {
+		return Boxes.quarter(a, b, 0, 8);
+	}
+
+	@Override
+	public VoxelBox[] renderBoxesAt(BlockView world, int x, int y, int z) {
+		return renderShapes[shapeKey(world, x, y, z)];
+	}
+
+	@Override
+	public VoxelBox[] itemRenderBoxes() {
+		return renderShapes[itemShapeKey()];
 	}
 
 	private static int key(RetroFacing facing, Half half, StairShape shape) {
