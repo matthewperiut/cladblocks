@@ -5,6 +5,8 @@ import com.periut.cladblocks.api.CladShapeProvider;
 import com.periut.retroapi.component.RetroComponentType;
 import com.periut.retroapi.component.RetroComponents;
 import com.periut.retroapi.event.ServerTick;
+import com.periut.retroapi.gamemode.RetroGameMode;
+import com.periut.retroapi.gamemode.RetroGameModes;
 import com.periut.retroapi.registry.BlockRegistration;
 import com.periut.retroapi.registry.ItemRegistration;
 import com.periut.retroapi.registry.RetroRegistry;
@@ -146,14 +148,23 @@ public final class ShapePicker {
 		return held != null && held.count > 0 && held.getItem() instanceof BlockItem && providerOf(held) == null;
 	}
 
+	/** Creative: every frame is on offer and none is spent. Both sides know a player's mode (RetroAPI). */
+	public static boolean creative(PlayerEntity player) {
+		return player != null && RetroGameModes.get(player) == RetroGameMode.CREATIVE;
+	}
+
 	/**
 	 * The frames in a player's inventory that can take the held block, one per kind, in inventory order
-	 * (hotbar first). Keyed by {@link #keyOf}.
+	 * (hotbar first). Keyed by {@link #keyOf}. In creative, every frame of every provider instead, see
+	 * {@link #allOptions}.
 	 */
 	public static Map<String, ItemStack> options(PlayerEntity player, ItemStack held) {
 		Map<String, ItemStack> out = new LinkedHashMap<>();
 		if (!isMaterial(held)) {
 			return out;
+		}
+		if (creative(player)) {
+			return allOptions(held);
 		}
 		for (ItemStack stack : player.inventory.main) {
 			CladShapeProvider provider = providerOf(stack);
@@ -164,6 +175,32 @@ public final class ShapePicker {
 			if (!out.containsKey(key) && provider.accepts(stack, held)) {
 				out.put(key, stack);
 			}
+		}
+		return out;
+	}
+
+	/**
+	 * Every frame of every provider that can take the held block. The strip shows the plain block between
+	 * the last option and the first (it wraps), so Clad Blocks' own shapes are split around that spot, the
+	 * first half after it and the rest before it, with the other providers' frames further out.
+	 */
+	private static Map<String, ItemStack> allOptions(ItemStack held) {
+		List<ItemStack> clad = new ArrayList<>();
+		List<ItemStack> others = new ArrayList<>();
+		for (CladShapeProvider provider : PROVIDERS) {
+			for (ItemStack frame : provider.allFrames()) {
+				if (frame != null && frame.getItem() != null && providerOf(frame) == provider && provider.accepts(frame, held)) {
+					(provider == PROVIDERS.get(0) ? clad : others).add(frame);
+				}
+			}
+		}
+		int half = (clad.size() + 1) / 2;
+		List<ItemStack> ordered = new ArrayList<>(clad.subList(0, half));
+		ordered.addAll(others);
+		ordered.addAll(clad.subList(half, clad.size()));
+		Map<String, ItemStack> out = new LinkedHashMap<>();
+		for (ItemStack frame : ordered) {
+			out.putIfAbsent(keyOf(frame), frame);
 		}
 		return out;
 	}
@@ -286,7 +323,8 @@ public final class ShapePicker {
 
 	/**
 	 * Right-click with a held block that has a choice. Places the filled frame, then spends one block and
-	 * one frame; with no frame of that kind left, drops the choice and says so instead.
+	 * one frame; with no frame of that kind left, drops the choice and says so instead. In creative no frame
+	 * is needed or spent (and RetroAPI puts the held block's count back).
 	 */
 	public static boolean place(ItemStack held, PlayerEntity player, World world, int x, int y, int z, int side) {
 		String key = RetroComponents.get(held, SHAPE);
@@ -303,16 +341,17 @@ public final class ShapePicker {
 			}
 			return true;
 		}
+		boolean creative = creative(player);
 		int frameSlot = -1;
 		ItemStack[] main = player.inventory.main;
-		for (int i = 0; i < main.length; i++) {
+		for (int i = 0; !creative && i < main.length; i++) {
 			ItemStack stack = main[i];
 			if (stack != null && stack != held && providerOf(stack) != null && keyOf(stack).equals(key)) {
 				frameSlot = i;
 				break;
 			}
 		}
-		ItemStack frame = frameSlot < 0 ? null : main[frameSlot];
+		ItemStack frame = creative ? frameOf(key) : frameSlot < 0 ? null : main[frameSlot];
 		CladShapeProvider provider = providerOf(frame);
 		if (provider == null || !provider.accepts(frame, held)) {
 			RetroComponents.remove(held, SHAPE);
@@ -329,6 +368,9 @@ public final class ShapePicker {
 			return false;
 		}
 		held.count--;
+		if (creative) {
+			return true;
+		}
 		frame.count--;
 		if (frame.count <= 0) {
 			main[frameSlot] = null;

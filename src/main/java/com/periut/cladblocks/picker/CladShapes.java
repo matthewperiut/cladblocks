@@ -6,7 +6,10 @@ import com.periut.cladblocks.block.CladBlockItem;
 import com.periut.cladblocks.camo.Camo;
 import com.periut.retroapi.component.RetroComponents;
 import net.minecraft.block.Block;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 
@@ -16,6 +19,19 @@ final class CladShapes implements CladShapeProvider {
 	@Override
 	public boolean isFrame(ItemStack stack) {
 		return stack.getItem() instanceof CladBlockItem && !RetroComponents.has(stack, CladBlockItem.CAMO);
+	}
+
+	@Override
+	public List<ItemStack> allFrames() {
+		List<ItemStack> out = new ArrayList<>();
+		for (Block block : new Block[] {CladBlocks.STAIRS, CladBlocks.SLAB, CladBlocks.VERTICAL_SLAB, CladBlocks.WALL,
+				CladBlocks.FENCE, CladBlocks.PANE, CladBlocks.TRAPDOOR, CladBlocks.DOOR}) {
+			Item item = block == null ? null : Item.ITEMS[block.id];
+			if (item instanceof CladBlockItem) {
+				out.add(new ItemStack(item, 1, 0));
+			}
+		}
+		return out;
 	}
 
 	@Override

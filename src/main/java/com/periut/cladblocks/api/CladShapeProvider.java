@@ -1,5 +1,6 @@
 package com.periut.cladblocks.api;
 
+import java.util.List;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
@@ -28,6 +29,15 @@ public interface CladShapeProvider {
 	 * {@code useOnBlock} must place the filled shape; it is also what the picker and the held stack draw.
 	 */
 	ItemStack filled(ItemStack frame, ItemStack material);
+
+	/**
+	 * One empty frame of every kind this provider has, in the order the picker should list them. A player in
+	 * creative is offered all of these whether or not they carry one, and places them without spending any.
+	 * The default offers none, so an older provider only shows frames from the inventory.
+	 */
+	default List<ItemStack> allFrames() {
+		return List.of();
+	}
 
 	/** The frame's name, safe on a dedicated server ("Clad Stairs", "Panel Frame"). */
 	String frameName(ItemStack frame);

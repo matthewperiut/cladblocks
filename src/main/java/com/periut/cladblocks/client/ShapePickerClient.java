@@ -142,8 +142,21 @@ public final class ShapePickerClient extends DrawContext {
 
 	// --- the picker ---------------------------------------------------------------------------
 
-	/** What the picker shows right now: option keys (null = the plain block) and their icons. */
-	private record State(Minecraft mc, List<String> keys, List<ItemStack> icons, int selected) {}
+	/**
+	 * What the picker shows right now: option keys (null = the plain block) and their frames (the plain
+	 * block itself for null). Icons are only built for the boxes on screen: in creative the list is long.
+	 */
+	private record State(Minecraft mc, ItemStack held, List<String> keys, List<ItemStack> frames, int selected) {
+
+		ItemStack icon(int index) {
+			ItemStack frame = frames.get(index);
+			if (keys.get(index) == null) {
+				return frame;
+			}
+			CladShapeProvider provider = ShapePicker.providerOf(frame);
+			return provider == null ? frame : provider.filled(frame, held);
+		}
+	}
 
 	private static Minecraft mc() {
 		Object game = FabricLoader.getInstance().getGameInstance();
@@ -161,20 +174,19 @@ public final class ShapePickerClient extends DrawContext {
 			return null;
 		}
 		List<String> keys = new ArrayList<>();
-		List<ItemStack> icons = new ArrayList<>();
+		List<ItemStack> frames = new ArrayList<>();
 		ItemStack plain = held.copy();
 		plain.count = 1;
 		RetroComponents.remove(plain, ShapePicker.SHAPE);
 		keys.add(null);
-		icons.add(plain);
+		frames.add(plain);
 		for (Map.Entry<String, ItemStack> option : options.entrySet()) {
-			CladShapeProvider provider = ShapePicker.providerOf(option.getValue());
 			keys.add(option.getKey());
-			icons.add(provider.filled(option.getValue(), held));
+			frames.add(option.getValue());
 		}
 		int selected = RetroComponents.has(held, ShapePicker.SHAPE)
 			? Math.max(0, keys.indexOf(RetroComponents.get(held, ShapePicker.SHAPE))) : 0;
-		return new State(mc, keys, icons, selected);
+		return new State(mc, held, keys, frames, selected);
 	}
 
 	private static void move(State state, int direction) {
@@ -260,7 +272,10 @@ public final class ShapePickerClient extends DrawContext {
 		GL11.glPopMatrix();
 		for (int i = 0; i < 3; i++) {
 			if (shown[i] >= 0) {
-				ITEMS.renderGuiItem(font, mc.textureManager, state.icons.get(shown[i]), left + i * BOX + 3, top + 3);
+				ItemStack icon = state.icon(shown[i]);
+				if (icon != null) {
+					ITEMS.renderGuiItem(font, mc.textureManager, icon, left + i * BOX + 3, top + 3);
+				}
 			}
 		}
 		Lighting.turnOff();
@@ -271,7 +286,12 @@ public final class ShapePickerClient extends DrawContext {
 		int mid = top + BOX / 2 - 4;
 		font.drawWithShadow("<", left - 10, mid, 0xFFFFFF);
 		font.drawWithShadow(">", left + BOX * 3 + 5, mid, 0xFFFFFF);
-		drawCenteredTextWithShadow(font, label(state), width / 2, top + BOX + 3, 0xFFFFFF);
+		String label = label(state);
+		if (n > 3) {
+			// A long list (creative offers every frame) needs a sense of where in it you are.
+			label += " (" + (state.selected + 1) + "/" + n + ")";
+		}
+		drawCenteredTextWithShadow(font, label, width / 2, top + BOX + 3, 0xFFFFFF);
 		drawCenteredTextWithShadow(font, "[<-] [->] keys (or) scroll", width / 2, top + BOX + 13, 0xA0A0A0);
 		GL11.glEnable(GL11.GL_DEPTH_TEST);
 	}
@@ -281,7 +301,7 @@ public final class ShapePickerClient extends DrawContext {
 		if (key != null) {
 			return ShapePicker.frameName(key);
 		}
-		ItemStack plain = state.icons.get(0);
+		ItemStack plain = state.frames.get(0);
 		String name = TranslationStorage.getInstance().getClientTranslation(plain.getTranslationKey()).trim();
 		return name.isEmpty() ? "Block" : name;
 	}
