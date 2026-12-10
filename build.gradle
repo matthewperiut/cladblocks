@@ -60,9 +60,14 @@ dependencies {
 	// OSL's block and item REGISTRY modules lock a registry of their own in Block.<clinit>, which is
 	// what station-blocks-v0 and station-items-v0 also do -- with both present the game dies before
 	// it draws a frame on "Slot 0 is already occupied by Block{null}". Drop them unless you use them.
+	// networking-impl too: this OSL bundle splits networking into networking 0.9 + networking-impl 0.1.1,
+	// while RetroAPI pulls networking 0.12.2, which already contains the implementation. Gradle lifts
+	// networking to 0.12.2 but keeps the stale impl beside it, both register the custom payload packet,
+	// and runClient dies at startup on "Duplicate packet id:250".
 	configurations.modImplementation {
 		exclude group: 'net.ornithemc.osl-gen2', module: 'blocks'
 		exclude group: 'net.ornithemc.osl-gen2', module: 'items'
+		exclude group: 'net.ornithemc.osl-gen2', module: 'networking-impl'
 	}
 
 	// starac is excluded because retrodragon (below) is the LWJGL 3 layer this dev run uses, and the
