@@ -23,8 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Function;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -166,7 +168,15 @@ public final class ShapePicker {
 		if (creative(player)) {
 			return allOptions(held);
 		}
+		List<ItemStack> stacks = new ArrayList<>();
 		for (ItemStack stack : player.inventory.main) {
+			stacks.add(stack);
+		}
+		Inventory backpack = backpack(player);
+		for (int i = 0; backpack != null && i < backpack.size(); i++) {
+			stacks.add(backpack.getStack(i));
+		}
+		for (ItemStack stack : stacks) {
 			CladShapeProvider provider = providerOf(stack);
 			if (provider == null) {
 				continue;
@@ -177,6 +187,19 @@ public final class ShapePicker {
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * The storage of the backpack the player wears (Simple Backpack), searched after the main inventory, or
+	 * null. Reached through Fabric's object share so there is no dependency on that mod.
+	 */
+	@SuppressWarnings("unchecked")
+	private static Inventory backpack(PlayerEntity player) {
+		if (!FabricLoader.getInstance().isModLoaded("simplebackpack")) {
+			return null;
+		}
+		Object f = FabricLoader.getInstance().getObjectShare().get("simplebackpack:storage");
+		return f instanceof Function ? ((Function<PlayerEntity, Inventory>) f).apply(player) : null;
 	}
 
 	/**
@@ -351,7 +374,19 @@ public final class ShapePicker {
 				break;
 			}
 		}
-		ItemStack frame = creative ? frameOf(key) : frameSlot < 0 ? null : main[frameSlot];
+		Inventory backpack = null;
+		int backpackSlot = -1;
+		if (!creative && frameSlot < 0 && (backpack = backpack(player)) != null) {
+			for (int i = 0; i < backpack.size(); i++) {
+				ItemStack stack = backpack.getStack(i);
+				if (stack != null && providerOf(stack) != null && keyOf(stack).equals(key)) {
+					backpackSlot = i;
+					break;
+				}
+			}
+		}
+		ItemStack frame = creative ? frameOf(key) : frameSlot >= 0 ? main[frameSlot]
+			: backpackSlot >= 0 ? backpack.getStack(backpackSlot) : null;
 		CladShapeProvider provider = providerOf(frame);
 		if (provider == null || !provider.accepts(frame, held)) {
 			RetroComponents.remove(held, SHAPE);
@@ -372,7 +407,9 @@ public final class ShapePicker {
 			return true;
 		}
 		frame.count--;
-		if (frame.count <= 0) {
+		if (backpackSlot >= 0) {
+			backpack.setStack(backpackSlot, frame.count > 0 ? frame : null);
+		} else if (frame.count <= 0) {
 			main[frameSlot] = null;
 		}
 		return true;
