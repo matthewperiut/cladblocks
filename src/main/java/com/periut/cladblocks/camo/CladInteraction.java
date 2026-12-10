@@ -65,6 +65,10 @@ public final class CladInteraction {
 			if (held.count <= 0) {
 				player.inventory.main[player.inventory.selectedSlot] = null;
 			}
+		} else {
+			// A dedicated server's client: show the cladding now when RetroNetwork will confirm it (the server's
+			// block data sync) or put the bare frame back. The stack is the server's to take.
+			PredictBridge.predict(world, ax, ay, az, () -> Camo.set(world, ax, ay, az, wanted));
 		}
 		world.playSound(ax + 0.5, ay + 0.5, az + 0.5, "step.wood", 0.8F,
 			world.random.nextFloat() * 0.2F + 0.9F);
