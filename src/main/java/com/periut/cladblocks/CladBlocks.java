@@ -15,6 +15,8 @@ import com.periut.cladblocks.camo.Camo;
 import com.periut.cladblocks.camo.CladInteraction;
 import com.periut.cladblocks.picker.ShapePicker;
 import com.periut.retroapi.entrypoint.RetroModInitializer;
+import com.periut.retroapi.itemgroup.RetroItemGroups;
+import com.periut.retroapi.itemgroup.VanillaItemGroups;
 import com.periut.retroapi.register.block.RetroBlockAccess;
 import com.periut.retroapi.register.block.RetroTexture;
 import com.periut.retroapi.register.block.RetroTextures;
@@ -122,6 +124,26 @@ public class CladBlocks implements RetroModInitializer {
 		CladInteraction.register();
 		ShapePicker.init();
 		RecipeRegistrationCallback.EVENT.register(CladBlocks::registerRecipes);
+
+		// Creative-tab placement in the vanilla tabs (no tab of our own).
+		RetroItemGroups.addAfter(VanillaItemGroups.BUILDING_BLOCKS, MOD_ID, () -> new ItemStack(Block.COBBLESTONE_STAIRS),
+			entries -> entries.add(STAIRS));
+		RetroItemGroups.addAfter(VanillaItemGroups.BUILDING_BLOCKS, MOD_ID, () -> new ItemStack(Block.SLAB, 1, 3),
+			entries -> {
+				entries.add(SLAB);
+				entries.add(VERTICAL_SLAB);
+			});
+		RetroItemGroups.addAfter(VanillaItemGroups.BUILDING_BLOCKS, MOD_ID, () -> new ItemStack(Block.FENCE),
+			entries -> {
+				entries.add(FENCE);
+				entries.add(WALL);
+			});
+		RetroItemGroups.addAfter(VanillaItemGroups.BUILDING_BLOCKS, MOD_ID, () -> new ItemStack(Block.GLASS),
+			entries -> entries.add(PANE));
+		RetroItemGroups.addAfter(VanillaItemGroups.FUNCTIONAL, MOD_ID, () -> new ItemStack(Block.TRAPDOOR),
+			entries -> entries.add(TRAPDOOR));
+		RetroItemGroups.addAfter(VanillaItemGroups.FUNCTIONAL, MOD_ID, () -> new ItemStack(Item.WOODEN_DOOR),
+			entries -> entries.add(DOOR));
 
 		LOGGER.info("Clad Blocks ready: 8 shapes, any block");
 	}

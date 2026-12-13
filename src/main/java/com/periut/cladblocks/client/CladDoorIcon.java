@@ -14,7 +14,7 @@ import org.lwjgl.opengl.GL11;
 /**
  * The clad door's slot icon: a door, two blocks tall and one wide, drawn flat the way vanilla's door
  * item reads. Two of the block's own sprites stacked, 8 by 16 in the middle of the slot: the cladding's
- * when the stack carries one, the bare frame's otherwise. Every other context (hand, dropped) is left to
+ * (a bare door is left to its flat item sprite). Every other context (hand, dropped) is left to
  * {@code fallback}, or to the item's flat sprite when that is null.
  */
 final class CladDoorIcon implements RetroItemRenderer {
@@ -27,7 +27,9 @@ final class CladDoorIcon implements RetroItemRenderer {
 
 	@Override
 	public boolean handles(Context context, ItemStack stack) {
-		return context == Context.GUI || fallback != null && fallback.handles(context, stack);
+		// A bare door (no cladding) is left to its own item sprite, everywhere.
+		return context == Context.GUI && RetroComponents.has(stack, CladBlockItem.CAMO)
+			|| fallback != null && fallback.handles(context, stack);
 	}
 
 	@Override
@@ -36,8 +38,12 @@ final class CladDoorIcon implements RetroItemRenderer {
 			fallback.render(context, stack, blocks);
 			return;
 		}
-		int camo = RetroComponents.has(stack, CladBlockItem.CAMO) ? RetroComponents.get(stack, CladBlockItem.CAMO) : 0;
-		int sprite = camo == 0 ? CladBlocks.frameSprite() : Camo.sprite(camo, 2);
+		int camo = RetroComponents.get(stack, CladBlockItem.CAMO);
+		int sprite = Camo.sprite(camo, 2);
+		// The two halves join up as the door would in the world (glass, sandstone).
+		net.minecraft.block.Block worn = Camo.blockOf(camo);
+		int lower = com.periut.retroapi.client.ctm.RetroCtm.columnSprite(worn, Camo.metaOf(camo), 2, sprite, 2, 0);
+		int upper = com.periut.retroapi.client.ctm.RetroCtm.columnSprite(worn, Camo.metaOf(camo), 2, sprite, 2, 1);
 
 		GL11.glPushMatrix();
 		// RetroAPI hands over in its isometric block frame, set up from the slot's corner as
@@ -56,8 +62,8 @@ final class CladDoorIcon implements RetroItemRenderer {
 		GL11.glDisable(GL11.GL_CULL_FACE);
 		Tessellator t = Tessellator.INSTANCE;
 		t.startQuads();
-		half(t, sprite, 0);
-		half(t, sprite, 8);
+		half(t, upper, 0);
+		half(t, lower, 8);
 		t.draw();
 		if (lighting) {
 			GL11.glEnable(GL11.GL_LIGHTING);

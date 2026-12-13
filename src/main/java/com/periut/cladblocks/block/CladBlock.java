@@ -29,7 +29,8 @@ import net.minecraft.world.World;
  * wrong whenever the two disagree. Beta's own fences take the same view.
  */
 public abstract class CladBlock extends Block
-		implements HasVoxelShape, com.periut.retroapi.register.block.RetroBlockDisguise {
+		implements HasVoxelShape, com.periut.retroapi.register.block.RetroBlockDisguise,
+		com.periut.retroapi.register.block.RetroFaceCulling, com.periut.retroapi.register.block.RetroBlockFaces {
 
 	private VoxelBox[][] shapes;
 	private VoxelData[] shapeData;
@@ -173,7 +174,9 @@ public abstract class CladBlock extends Block
 	/** What this position is wearing, so break and step particles match the cladding. */
 	@Override
 	public int getTextureId(BlockView world, int x, int y, int z, int face) {
-		return Camo.sprite(Camo.get(world, x, y, z), face);
+		// From the anchor: a door's upper half stores no cladding of its own. Connected textures read this too.
+		int[] anchor = camoAnchor(world, x, y, z);
+		return Camo.sprite(Camo.get(world, anchor[0], anchor[1], anchor[2]), face);
 	}
 
 	/**
@@ -192,6 +195,88 @@ public abstract class CladBlock extends Block
 	public int disguisedMeta(BlockView world, int x, int y, int z) {
 		int[] anchor = camoAnchor(world, x, y, z);
 		return Camo.metaOf(Camo.get(world, anchor[0], anchor[1], anchor[2]));
+	}
+
+	/**
+	 * Modern culling for the neighbour: its face against this side is hidden when this side is one full face
+	 * (a slab's bottom, a stair's back) and the cladding is solid, or is the same block the neighbour is or wears
+	 * (a glass slab on glass). A see-through cladding goes one further for its own material: a shape that only
+	 * touches this side (a glass door's panel in a glass wall) still hides the neighbour's face, so the glass reads
+	 * as one piece and the doorway's inner faces do not show through the door.
+	 */
+	@Override
+	public boolean hidesFace(BlockView world, int x, int y, int z, int face, int ox, int oy, int oz) {
+		int mine = cladAt(world, x, y, z);
+		Block material = Camo.blockOf(mine);
+		if (material == null || !touchesFace(world, x, y, z, face, false)) {
+			return false;
+		}
+		boolean covers = touchesFace(world, x, y, z, face, true);
+		if (covers && material.isOpaque()) {
+			return true;
+		}
+		int id = world.getBlockId(ox, oy, oz);
+		Block other = id > 0 && id < Block.BLOCKS.length ? Block.BLOCKS[id] : null;
+		if (other == null) {
+			return false;
+		}
+		int theirs = other instanceof CladBlock ? cladAt(world, ox, oy, oz) : Camo.encode(other, world.getBlockMeta(ox, oy, oz));
+		return theirs == mine && (covers || !material.isOpaque());
+	}
+
+	private static int cladAt(BlockView world, int x, int y, int z) {
+		Block block = Block.BLOCKS[world.getBlockId(x, y, z)];
+		if (!(block instanceof CladBlock clad)) {
+			return 0;
+		}
+		int[] anchor = clad.camoAnchor(world, x, y, z);
+		return Camo.get(world, anchor[0], anchor[1], anchor[2]);
+	}
+
+	/** Connected textures: a face of any drawn box on this side, at this depth (a stair's step top at 0.5). */
+	@Override
+	public boolean hasFace(BlockView world, int x, int y, int z, int face, double plane) {
+		for (VoxelBox b : renderBoxesAt(world, x, y, z)) {
+			double at = switch (face) {
+				case 0 -> b.minY();
+				case 1 -> b.maxY();
+				case 2 -> b.minZ();
+				case 3 -> b.maxZ();
+				case 4 -> b.minX();
+				default -> b.maxX();
+			};
+			if (Math.abs(at - plane) < 1.0E-4) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether a box of the drawn shape lies on this side of the cell: filling all of it when {@code full}. */
+	private boolean touchesFace(BlockView world, int x, int y, int z, int face, boolean full) {
+		for (VoxelBox b : renderBoxesAt(world, x, y, z)) {
+			boolean onSide = switch (face) {
+				case 0 -> b.minY() <= 0.0;
+				case 1 -> b.maxY() >= 1.0;
+				case 2 -> b.minZ() <= 0.0;
+				case 3 -> b.maxZ() >= 1.0;
+				case 4 -> b.minX() <= 0.0;
+				default -> b.maxX() >= 1.0;
+			};
+			if (!onSide) {
+				continue;
+			}
+			if (!full) {
+				return true;
+			}
+			boolean x01 = b.minX() <= 0.0 && b.maxX() >= 1.0;
+			boolean y01 = b.minY() <= 0.0 && b.maxY() >= 1.0;
+			boolean z01 = b.minZ() <= 0.0 && b.maxZ() >= 1.0;
+			if (face < 2 ? x01 && z01 : face < 4 ? x01 && y01 : y01 && z01) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

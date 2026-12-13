@@ -17,8 +17,8 @@ import net.minecraft.block.Block;
  * hidden when another box of the same shape is pressed against it, which happens constantly: the step of
  * a stair sits on its slab, and the bottom of that step is never visible.
  *
- * <p>Nothing here allocates. The box arrays are the block's own prebuilt shape tables, and a chunk
- * rebuild walks thousands of blocks.
+ * <p>The box arrays are the block's own prebuilt shape tables; the only allocation is the small list of visible
+ * faces per block, so coplanar ones can be drawn as one.
  */
 public class CladRenderer implements CustomBlockRenderer {
 
@@ -48,24 +48,85 @@ public class CladRenderer implements CustomBlockRenderer {
 		Block material = Camo.blockOf(worn);
 		int materialMeta = Camo.metaOf(worn);
 
-		boolean drew = false;
+		// Visible faces as {face, minX, minY, minZ, maxX, maxY, maxZ}, flat on their own axis (min = max = plane).
+		double[][] quads = new double[boxes.length * 6][];
+		int count = 0;
 		for (VoxelBox box : boxes) {
-			// The bounds say where the face is, and so how it is lit: against the edge of the block it
-			// takes the neighbour's light, inset it takes the block's own, as a vanilla slab or stair does.
 			setBounds(block, box);
 			for (int face = 0; face < 6; face++) {
-				if (!visible(ctx, boxes, box, face)) {
+				if (!visible(ctx, boxes, box, face) || hiddenByNeighbor(ctx, box, face, worn)) {
 					continue;
 				}
-				ctx.renderLitFace(face, Camo.sprite(worn, face), material, materialMeta);
-				drew = true;
+				double plane = facePlane(box, face);
+				double[] q = {face, box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()};
+				q[1 + FACE_AXIS[face]] = plane;
+				q[4 + FACE_AXIS[face]] = plane;
+				quads[count++] = q;
 			}
+		}
+		// Faces of two boxes lying in one plane and making one rectangle (a stair's back: the slab's and the step's)
+		// are one face: drawn whole, so textures with a frame or connections do not show a seam where they meet.
+		for (boolean merged = true; merged; ) {
+			merged = false;
+			for (int i = 0; i < count; i++) {
+				for (int j = i + 1; j < count && quads[i] != null; j++) {
+					if (quads[j] != null && merge(quads[i], quads[j])) {
+						quads[j] = null;
+						merged = true;
+					}
+				}
+			}
+		}
+		boolean drew = false;
+		// Tells texture edges which faces continue which, so a cut that another face carries on draws no frame.
+		com.periut.retroapi.client.ctm.RetroEdges.setSiblings(quads);
+		try {
+		for (int i = 0; i < count; i++) {
+			double[] q = quads[i];
+			if (q == null) {
+				continue;
+			}
+			int face = (int) q[0];
+			// The bounds say where the face is, and so how it is lit: against the edge of the block it
+			// takes the neighbour's light, inset it takes the block's own, as a vanilla slab or stair does.
+			ctx.renderLitFace(face, Camo.sprite(worn, face), q[1], q[2], q[3], q[4], q[5], q[6], material, materialMeta);
+			drew = true;
+		}
+		} finally {
+			com.periut.retroapi.client.ctm.RetroEdges.clearSiblings();
 		}
 
 		// The bounds are the block's own mutable state and everything after this reads them, so put
 		// back the whole-shape box the renderer was handed.
 		clad.updateBoundingBox(ctx.getWorld(), x, y, z);
 		return drew;
+	}
+
+	/**
+	 * Grows {@code a} into the rectangle it makes with {@code b}, when both face the same way in the same plane and
+	 * share a whole edge. False, and {@code a} unchanged, otherwise.
+	 */
+	private static boolean merge(double[] a, double[] b) {
+		if (a[0] != b[0]) {
+			return false;
+		}
+		int axis = FACE_AXIS[(int) a[0]];
+		if (a[1 + axis] != b[1 + axis]) {
+			return false;
+		}
+		int p = axis == 0 ? 1 : 0, r = axis == 2 ? 1 : 2;   // the two axes in the face's plane
+		for (int k = 0; k < 2; k++) {
+			int same = k == 0 ? p : r, along = k == 0 ? r : p;
+			if (a[1 + same] != b[1 + same] || a[4 + same] != b[4 + same]) {
+				continue;
+			}
+			if (a[4 + along] == b[1 + along] || b[4 + along] == a[1 + along]) {
+				a[1 + along] = Math.min(a[1 + along], b[1 + along]);
+				a[4 + along] = Math.max(a[4 + along], b[4 + along]);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Points the block's shared bounds at one box, which is how every face method knows where to draw. */
@@ -91,6 +152,47 @@ public class CladRenderer implements CustomBlockRenderer {
 			return ctx.shouldRenderFace(face);
 		}
 		return !coveredByOther(boxes, box, face, plane);
+	}
+
+	private static final int[] DX = {0, 0, 0, 0, -1, 1}, DY = {-1, 1, 0, 0, 0, 0}, DZ = {0, 0, -1, 1, 0, 0};
+
+	/**
+	 * Modern culling for a face on the edge of the block: hidden when the neighbour's face on the other side
+	 * covers all of it and is either solid or the same material (glass against glass, as modern skips faces
+	 * between two of the same see-through block). Beta's own test only knows full opaque cubes.
+	 */
+	private static boolean hiddenByNeighbor(BlockRenderContext ctx, VoxelBox box, int face, int worn) {
+		double plane = facePlane(box, face);
+		if (plane != (FACE_HIGH[face] ? 1.0 : 0.0)) {
+			return false;
+		}
+		net.minecraft.world.BlockView world = ctx.getWorld();
+		int nx = ctx.getX() + DX[face], ny = ctx.getY() + DY[face], nz = ctx.getZ() + DZ[face];
+		if (ny < 0 || ny > 127) {
+			return false;
+		}
+		int id = world.getBlockId(nx, ny, nz);
+		if (id <= 0 || id >= Block.BLOCKS.length || Block.BLOCKS[id] == null) {
+			return false;
+		}
+		Block neighbor = Block.BLOCKS[id];
+		if (!(neighbor instanceof CladBlock other)) {
+			// A plain block of what this one wears (a glass stair against glass).
+			return worn != 0 && neighbor.isFullCube() && worn == Camo.encode(neighbor, world.getBlockMeta(nx, ny, nz));
+		}
+		int[] anchor = other.camoAnchor(world, nx, ny, nz);
+		int theirs = Camo.get(world, anchor[0], anchor[1], anchor[2]);
+		Block material = Camo.blockOf(theirs);
+		if (material == null || theirs != worn && !material.isOpaque()) {
+			return false;
+		}
+		double meeting = FACE_HIGH[face] ? 0.0 : 1.0;
+		for (VoxelBox o : other.renderBoxesAt(world, nx, ny, nz)) {
+			if ((FACE_HIGH[face] ? min(o, FACE_AXIS[face]) : max(o, FACE_AXIS[face])) == meeting && spans(o, box, face)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** True when some other box of the shape presses flat against this face and covers all of it. */
