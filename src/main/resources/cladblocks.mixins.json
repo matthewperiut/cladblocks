@@ -7,11 +7,14 @@
 		"ItemStackShapeMixin"
 	],
 	"client": [
+		"CladCreativeBreakClientMixin",
 		"CladItemRenderMixin",
+		"CladPickBlockMixin",
 		"ShapePickerHudMixin",
 		"ShapePickerScrollMixin"
 	],
 	"server": [
+		"CladCreativeBreakServerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

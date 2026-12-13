@@ -208,6 +208,19 @@ public abstract class CladBlock extends Block
 	// --- cladding lifecycle -------------------------------------------------------------------
 
 	/**
+	 * Every frame drop goes through here (slabs and doors override this and call up). A creative break
+	 * drops nothing; beyond {@code afterBreak}, which RetroAPI already cancels, this catches the door's
+	 * lower half dropping the door when its upper half is the one broken.
+	 */
+	@Override
+	public void dropStacks(World world, int x, int y, int z, int meta, float chance) {
+		if (com.periut.cladblocks.camo.CreativeBreak.covers(world, x, y, z)) {
+			return;
+		}
+		super.dropStacks(world, x, y, z, meta, chance);
+	}
+
+	/**
 	 * Where the cladding for this position is actually stored. Every clad block keeps it at its own
 	 * position except the door, whose two halves share the lower one, so breaking a door drops its
 	 * cladding once rather than twice.

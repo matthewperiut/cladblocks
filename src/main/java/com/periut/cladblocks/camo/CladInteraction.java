@@ -3,6 +3,7 @@ package com.periut.cladblocks.camo;
 import com.periut.cladblocks.block.CladBlock;
 import com.periut.retroapi.register.block.event.BlockUseCallback;
 import com.periut.retroapi.world.event.BlockSetCallback;
+import com.periut.retroapi.sound.api.RetroWorldSounds;
 import net.minecraft.block.Block;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -70,8 +71,13 @@ public final class CladInteraction {
 			// block data sync) or put the bare frame back. The stack is the server's to take.
 			PredictBridge.predict(world, ax, ay, az, () -> Camo.set(world, ax, ay, az, wanted));
 		}
-		world.playSound(ax + 0.5, ay + 0.5, az + 0.5, "step.wood", 0.8F,
-			world.random.nextFloat() * 0.2F + 0.9F);
+		// The material's place sound, as placing that block would make. Both sides run this: the acting client
+		// plays it at the click and the server sends it to everyone else (never back to the actor).
+		Block worn = Camo.blockOf(wanted);
+		if (worn != null && worn.soundGroup != null) {
+			RetroWorldSounds.playFromServer(world, player, ax + 0.5, ay + 0.5, az + 0.5, worn.soundGroup.getSound(),
+				(worn.soundGroup.volume + 1.0F) / 2.0F, worn.soundGroup.pitch * 0.8F);
+		}
 		return BlockUseCallback.Result.SUCCESS;
 	}
 
@@ -98,7 +104,8 @@ public final class CladInteraction {
 		if (anchor[0] != x || anchor[1] != y || anchor[2] != z) {
 			return false;
 		}
-		ItemStack worn = Camo.dropFor(Camo.get(world, x, y, z));
+		// A creative player's break gives nothing back (CreativeBreak); the cladding goes with the block.
+		ItemStack worn = CreativeBreak.covers(world, x, y, z) ? null : Camo.dropFor(Camo.get(world, x, y, z));
 		if (worn != null) {
 			drop(world, x, y, z, worn);
 		}

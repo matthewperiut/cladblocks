@@ -25,6 +25,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.block.Block;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.item.BlockItem;
@@ -246,6 +247,28 @@ public final class ShapePicker {
 			return null;
 		}
 		return provider.filled(frame, held);
+	}
+
+	/**
+	 * What pick-block gives for a placed shape clad in {@code material}: that block's stack with this frame
+	 * picked, the same stack a player holds to build it (a sandstone stair picks as sandstone set to place
+	 * stairs). Null when the frame is not a picker frame or does not take that block: pick the bare frame then.
+	 */
+	public static ItemStack shapedStack(ItemStack frame, Block material, int meta) {
+		if (frame == null || material == null || material.id <= 0 || material.id >= Item.ITEMS.length) {
+			return null;
+		}
+		Item item = Item.ITEMS[material.id];
+		if (!(item instanceof BlockItem)) {
+			return null;
+		}
+		ItemStack stack = new ItemStack(item, 1, item.hasSubtypes() ? meta : 0);
+		CladShapeProvider provider = providerOf(frame);
+		if (provider == null || !provider.accepts(frame, stack)) {
+			return null;
+		}
+		RetroComponents.set(stack, SHAPE, keyOf(frame));
+		return stack;
 	}
 
 	// --- choosing -----------------------------------------------------------------------------

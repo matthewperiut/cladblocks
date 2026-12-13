@@ -3,6 +3,7 @@ package com.periut.cladblocks.block;
 import com.periut.retroapi.sound.api.RetroWorldSounds;
 import com.periut.cladblocks.CladBlocks;
 import com.periut.cladblocks.camo.Camo;
+import com.periut.cladblocks.camo.PredictBridge;
 import com.periut.cladblocks.util.Hits;
 import com.periut.retroapi.component.RetroComponentType;
 import com.periut.retroapi.component.RetroComponents;
@@ -56,7 +57,7 @@ public class CladBlockItem extends BlockItem {
 		boolean mayAbsorb = camo == 0 || isBareOrCladWith(world, block, x, y, z, camo);
 		if (clickedId == blockId && mayAbsorb && block.absorbPlacement(world, x, y, z, hit)) {
 			clad(world, block, x, y, z, camo);
-			playPlaceSound(world, x, y, z, block, camo);
+			playPlaceSound(world, player, x, y, z, block, camo);
 			stack.count--;
 			return true;
 		}
@@ -72,7 +73,7 @@ public class CladBlockItem extends BlockItem {
 				&& block.wouldFill(world, px, py, pz, hit)) {
 			block.fill(world, px, py, pz);
 			clad(world, block, px, py, pz, camo);
-			playPlaceSound(world, px, py, pz, block, camo);
+			playPlaceSound(world, player, px, py, pz, block, camo);
 			stack.count--;
 			return true;
 		}
@@ -85,7 +86,7 @@ public class CladBlockItem extends BlockItem {
 		}
 		clad(world, block, px, py, pz, camo);
 
-		playPlaceSound(world, px, py, pz, block, camo);
+		playPlaceSound(world, player, px, py, pz, block, camo);
 		stack.count--;
 		return true;
 	}
@@ -125,11 +126,18 @@ public class CladBlockItem extends BlockItem {
 				return false;
 			}
 		}
+		// Both sides: the acting client hears it at the click, the server sends it to everyone else.
+		playPlaceSound(world, player, x, y, z, block, camo);
+		final int bx = x, by = y, bz = z;
 		if (world.isRemote) {
+			// A dedicated server's client: show the whole block now when RetroNetwork will confirm it (the
+			// server's block update and data sync) or put the clad half back.
+			PredictBridge.predict(world, bx, by, bz, () -> {
+				Camo.set(world, bx, by, bz, 0);
+				world.setBlock(bx, by, bz, material.id, Camo.metaOf(camo));
+			});
 			return true;
 		}
-		// Server only: playPlaceSound sends it to every client in range (RetroWorldSounds.playToAll).
-		playPlaceSound(world, x, y, z, block, camo);
 		// Cleared first: replacing a clad block otherwise drops what it wore (CladInteraction).
 		Camo.set(world, x, y, z, 0);
 		world.setBlock(x, y, z, material.id, Camo.metaOf(camo));
@@ -185,7 +193,7 @@ public class CladBlockItem extends BlockItem {
 	 * world, because a dedicated server's client never clads locally), else whatever the position now
 	 * wears (a bare slab doubled onto a clad one), else the bare wooden frame.
 	 */
-	private static void playPlaceSound(World world, int x, int y, int z, CladBlock block, int camo) {
+	private static void playPlaceSound(World world, PlayerEntity player, int x, int y, int z, CladBlock block, int camo) {
 		Block sound = camo != 0 ? Camo.blockOf(camo) : null;
 		if (sound == null && world.getBlockId(x, y, z) == block.id) {
 			sound = block.disguisedBlock(world, x, y, z);
@@ -193,7 +201,9 @@ public class CladBlockItem extends BlockItem {
 		if (sound == null || sound.soundGroup == null) {
 			sound = block;
 		}
-		RetroWorldSounds.playToAll(world, x + 0.5, y + 0.5, z + 0.5, sound.soundGroup.getSound(),
+		// Like vanilla's block place: the placing client runs this too and plays it at once; the server sends
+		// it to every other player in range (playToAll here made the placer hear it a round trip late).
+		RetroWorldSounds.playFromServer(world, player, x + 0.5, y + 0.5, z + 0.5, sound.soundGroup.getSound(),
 			(sound.soundGroup.volume + 1.0F) / 2.0F, sound.soundGroup.pitch * 0.8F);
 	}
 }
